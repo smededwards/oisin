@@ -15,13 +15,24 @@ internal object WatchScheduler {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val pendingIntent = pendingIntent(context)
         alarmManager.cancel(pendingIntent)
+        val focusPendingIntent = focusPendingIntent(context)
+        alarmManager.cancel(focusPendingIntent)
+        val focusEndAt = WatchStorage.focusEndAt(context)
+        if (focusEndAt > 0L) {
+            setAlarm(alarmManager, focusEndAt, focusPendingIntent)
+            return
+        }
         if (!schedule.active || schedule.paused || !schedule.isValid()) return
 
         val next = AlertTimes.nextAlert(ZonedDateTime.now(), schedule) ?: return
+        setAlarm(alarmManager, next.toInstant().toEpochMilli(), pendingIntent)
+    }
+
+    private fun setAlarm(alarmManager: AlarmManager, time: Long, pendingIntent: PendingIntent) {
         try {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pendingIntent)
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pendingIntent)
         } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pendingIntent)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pendingIntent)
         }
     }
 
@@ -29,6 +40,13 @@ internal object WatchScheduler {
         context,
         REQUEST_CODE,
         Intent(context, AlertReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun focusPendingIntent(context: Context) = PendingIntent.getBroadcast(
+        context,
+        REQUEST_CODE + 1,
+        Intent(context, FocusSessionReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

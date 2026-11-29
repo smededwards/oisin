@@ -14,6 +14,7 @@ object VibrationPatterns {
     )
 
     val all = listOf(
+        VibrationPattern("focus_complete", "Focus session complete", longArrayOf(0, 600, 300, 600)),
         VibrationPattern("single_short", "Single short", longArrayOf(0, 350)),
         VibrationPattern("single_long", "Single long", longArrayOf(0, 1400)),
         VibrationPattern("double_short", "Double short", longArrayOf(0, 100, 300, 100)),

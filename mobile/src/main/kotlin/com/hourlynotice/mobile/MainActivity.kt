@@ -19,7 +19,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,8 +26,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,11 +41,11 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.hourlynotice.shared.AlertTimes
 import com.hourlynotice.shared.Schedule
-import com.hourlynotice.shared.VibrationPatterns
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("schedule", MODE_PRIVATE) }
@@ -57,9 +57,8 @@ class MainActivity : ComponentActivity() {
                 ScheduleScreen(
                     initial = loadSchedule(),
                     onSave = ::saveAndSync,
-                    developerModeInitially = preferences.getBoolean("developer_mode", false),
-                    onDeveloperModeChanged = { preferences.edit().putBoolean("developer_mode", it).apply() },
-                    onTestVibration = ::sendVibrationTest,
+                    focusEndAt = preferences.getLong("focus_end_at", 0L),
+                    onFocusChanged = ::setFocusSession,
                 )
             }
         }
@@ -75,16 +74,12 @@ class MainActivity : ComponentActivity() {
         Wearable.getDataClient(this).putDataItem(request)
     }
 
-    private fun sendVibrationTest(patternId: String) {
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node ->
-                Wearable.getMessageClient(this).sendMessage(
-                    node.id,
-                    "/hourly_notice/test",
-                    patternId.toByteArray(),
-                )
-            }
-        }
+    private fun setFocusSession(endAt: Long) {
+        preferences.edit().putLong("focus_end_at", endAt).apply()
+        val request = PutDataMapRequest.create("/hourly_notice/focus").apply {
+            dataMap.putLong("end_at", endAt)
+        }.asPutDataRequest().setUrgent()
+        Wearable.getDataClient(this).putDataItem(request)
     }
 
 }
@@ -96,16 +91,22 @@ private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private fun ScheduleScreen(
     initial: Schedule,
     onSave: (Schedule) -> Unit,
-    developerModeInitially: Boolean,
-    onDeveloperModeChanged: (Boolean) -> Unit,
-    onTestVibration: (String) -> Unit,
+    focusEndAt: Long,
+    onFocusChanged: (Long) -> Unit,
 ) {
     var schedule by remember { mutableStateOf(initial) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var settingsOpen by remember { mutableStateOf(false) }
-    var developerMode by remember { mutableStateOf(developerModeInitially) }
     val valid = schedule.isValid()
+    var focusEnd by remember { mutableStateOf(focusEndAt) }
+    var clockNow by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(focusEnd) {
+        while (focusEnd > System.currentTimeMillis()) {
+            clockNow = System.currentTimeMillis()
+            delay(1000)
+        }
+        clockNow = System.currentTimeMillis()
+    }
     val nextNudge = if (valid && schedule.active) {
         AlertTimes.nextAlert(ZonedDateTime.now(ZoneId.systemDefault()), schedule)
             ?.format(DateTimeFormatter.ofPattern("HH:mm"))
@@ -129,7 +130,6 @@ private fun ScheduleScreen(
                     Text("Oisin", style = MaterialTheme.typography.headlineSmall)
                     Text("Quiet time awareness", color = MaterialTheme.colorScheme.primary)
                 }
-                TextButton(onClick = { settingsOpen = true }) { Text("⚙ Settings") }
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Row(
@@ -146,6 +146,33 @@ private fun ScheduleScreen(
                         }
                     }
                     Switch(checked = schedule.active, onCheckedChange = { schedule = schedule.copy(active = it) })
+                }
+            }
+
+            Card {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Focus session", style = MaterialTheme.typography.titleMedium)
+                    if (focusEnd > clockNow) {
+                        Text("Time remaining", color = MaterialTheme.colorScheme.primary)
+                        Text(formatRemaining(focusEnd - clockNow), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("Normal nudges paused until ${java.time.Instant.ofEpochMilli(focusEnd).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))}")
+                        Button(modifier = Modifier.fillMaxWidth(), onClick = {
+                            focusEnd = 0L
+                            onFocusChanged(0L)
+                        }) { Text("End focus session") }
+                    } else {
+                        Text("Pause normal nudges for:")
+                        listOf(10, 25, 45, 60).chunked(2).forEach { durations ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                durations.forEach { minutes ->
+                                    Button(modifier = Modifier.weight(1f), onClick = {
+                                        focusEnd = System.currentTimeMillis() + minutes * 60_000L
+                                        onFocusChanged(focusEnd)
+                                    }) { Text("$minutes min", maxLines = 1) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -212,32 +239,11 @@ private fun ScheduleScreen(
             ) { Text("Save") }
         }
     }
-    if (settingsOpen) {
-        AlertDialog(
-            onDismissRequest = { settingsOpen = false },
-            title = { Text("Settings") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = developerMode, onCheckedChange = {
-                            developerMode = it
-                            onDeveloperModeChanged(it)
-                        })
-                        Text("Developer mode")
-                    }
-                    if (developerMode) {
-                        Text("Test watch vibrations", style = MaterialTheme.typography.titleSmall)
-                        VibrationPatterns.test.forEach { pattern ->
-                            TextButton(onClick = { onTestVibration(pattern.id) }) {
-                                Text(pattern.label)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } },
-        )
-    }
+}
+
+private fun formatRemaining(millis: Long): String {
+    val seconds = (millis.coerceAtLeast(0L) + 999L) / 1000L
+    return "%02d:%02d".format(seconds / 60, seconds % 60)
 }
 
 @androidx.compose.runtime.Composable
