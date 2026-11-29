@@ -35,7 +35,7 @@ class AlertReceiver : BroadcastReceiver() {
             val vibrator = context.getSystemService(Vibrator::class.java)
             val effect = VibrationEffect.createWaveform(
                 pattern,
-                pattern.map { if (it == 0L) 0 else 255 }.toIntArray(),
+                pattern.mapIndexed { index, _ -> if (index % 2 == 0) 0 else 255 }.toIntArray(),
                 -1,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
