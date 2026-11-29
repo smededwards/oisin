@@ -16,8 +16,8 @@ class AlertReceiver : BroadcastReceiver() {
         val schedule = WatchStorage.load(context)
         val now = LocalDateTime.now()
         if (schedule.isActiveAt(now)) {
-            val pattern = when (schedule.intervalMinutes) {
-                60 -> VibrationPatterns.byId("hourly_notice_five_pulse").timings
+            val pattern = when (now.minute) {
+                0 -> VibrationPatterns.byId("hourly_notice_five_pulse").timings
                 30 -> VibrationPatterns.byId("triple_short").timings
                 else -> VibrationPatterns.byId("double_short").timings
             }
