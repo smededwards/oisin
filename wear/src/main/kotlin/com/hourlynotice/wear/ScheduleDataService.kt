@@ -22,6 +22,12 @@ class ScheduleDataService : WearableListenerService() {
                 AlertReceiver.showTestNotification(this, pattern)
                 return@forEach
             }
+            if (event.dataItem.uri.path == "/hourly_notice/focus") {
+                val endAt = DataMapItem.fromDataItem(event.dataItem).dataMap.getLong("end_at")
+                WatchStorage.setFocusEndAt(this, endAt)
+                WatchScheduler.reschedule(this)
+                return@forEach
+            }
             if (event.dataItem.uri.path != "/hourly_notice/schedule") return@forEach
             val value = DataMapItem.fromDataItem(event.dataItem).dataMap.getString("value")
             val schedule = Schedule.decode(value)
