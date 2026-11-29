@@ -7,20 +7,26 @@ data class VibrationPattern(
 )
 
 object VibrationPatterns {
+    val test = listOf(
+        VibrationPattern("double_short", "Quarter hour: 100 / 300 / 100 ms", longArrayOf(0, 100, 300, 100)),
+        VibrationPattern("triple_short", "Half hour: 200 / 300 / 200 ms", longArrayOf(0, 200, 300, 200)),
+        VibrationPattern("hourly_notice_five_pulse", "Hour: 300 / 300 / 300 ms", longArrayOf(0, 300, 300, 300)),
+    )
+
     val all = listOf(
-        VibrationPattern("single_short", "Single short", longArrayOf(0, 150)),
-        VibrationPattern("single_long", "Single long", longArrayOf(0, 1000)),
-        VibrationPattern("double_short", "Double short", longArrayOf(0, 150, 200, 150)),
-        VibrationPattern("triple_short", "Triple short", longArrayOf(0, 150, 200, 150, 200, 150)),
+        VibrationPattern("single_short", "Single short", longArrayOf(0, 350)),
+        VibrationPattern("single_long", "Single long", longArrayOf(0, 1400)),
+        VibrationPattern("double_short", "Double short", longArrayOf(0, 100, 300, 100)),
+        VibrationPattern("triple_short", "Triple short", longArrayOf(0, 200, 300, 200)),
         VibrationPattern(
             "hourly_notice_five_pulse",
-            "Hourly: four pulses",
-            longArrayOf(0, 150, 200, 150, 200, 150, 200, 150),
+            "Hourly: three pulses",
+            longArrayOf(0, 300, 300, 300),
         ),
-        VibrationPattern("short_long", "Short then long", longArrayOf(0, 180, 150, 1000)),
-        VibrationPattern("long_short", "Long then short", longArrayOf(0, 1000, 150, 180)),
-        VibrationPattern("double_long", "Double long", longArrayOf(0, 1000, 150, 1000)),
-        VibrationPattern("escalating", "Escalating three", longArrayOf(0, 120, 100, 250, 100, 500)),
+        VibrationPattern("short_long", "Short then long", longArrayOf(0, 300, 900, 1400)),
+        VibrationPattern("long_short", "Long then short", longArrayOf(0, 1400, 900, 300)),
+        VibrationPattern("double_long", "Double long", longArrayOf(0, 900, 900, 900)),
+        VibrationPattern("escalating", "Escalating three", longArrayOf(0, 250, 700, 600, 700, 1000)),
     )
 
     fun byId(id: String?): VibrationPattern = all.firstOrNull { it.id == id } ?: all[1]

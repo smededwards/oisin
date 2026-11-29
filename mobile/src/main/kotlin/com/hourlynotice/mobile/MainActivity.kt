@@ -19,6 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -26,6 +27,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
 import com.hourlynotice.shared.AlertTimes
 import com.hourlynotice.shared.Schedule
+import com.hourlynotice.shared.VibrationPatterns
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -54,6 +57,9 @@ class MainActivity : ComponentActivity() {
                 ScheduleScreen(
                     initial = loadSchedule(),
                     onSave = ::saveAndSync,
+                    developerModeInitially = preferences.getBoolean("developer_mode", false),
+                    onDeveloperModeChanged = { preferences.edit().putBoolean("developer_mode", it).apply() },
+                    onTestVibration = ::sendVibrationTest,
                 )
             }
         }
@@ -69,6 +75,18 @@ class MainActivity : ComponentActivity() {
         Wearable.getDataClient(this).putDataItem(request)
     }
 
+    private fun sendVibrationTest(patternId: String) {
+        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(
+                    node.id,
+                    "/hourly_notice/test",
+                    patternId.toByteArray(),
+                )
+            }
+        }
+    }
+
 }
 
 private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -78,10 +96,15 @@ private val dayNames = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private fun ScheduleScreen(
     initial: Schedule,
     onSave: (Schedule) -> Unit,
+    developerModeInitially: Boolean,
+    onDeveloperModeChanged: (Boolean) -> Unit,
+    onTestVibration: (String) -> Unit,
 ) {
     var schedule by remember { mutableStateOf(initial) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var settingsOpen by remember { mutableStateOf(false) }
+    var developerMode by remember { mutableStateOf(developerModeInitially) }
     val valid = schedule.isValid()
     val nextNudge = if (valid && schedule.active) {
         AlertTimes.nextAlert(ZonedDateTime.now(ZoneId.systemDefault()), schedule)
@@ -102,10 +125,11 @@ private fun ScheduleScreen(
                     contentDescription = "Oisin icon",
                     modifier = Modifier.size(56.dp),
                 )
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text("Oisin", style = MaterialTheme.typography.headlineSmall)
                     Text("Quiet time awareness", color = MaterialTheme.colorScheme.primary)
                 }
+                TextButton(onClick = { settingsOpen = true }) { Text("⚙ Settings") }
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Row(
@@ -187,6 +211,32 @@ private fun ScheduleScreen(
                 },
             ) { Text("Save") }
         }
+    }
+    if (settingsOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text("Settings") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = developerMode, onCheckedChange = {
+                            developerMode = it
+                            onDeveloperModeChanged(it)
+                        })
+                        Text("Developer mode")
+                    }
+                    if (developerMode) {
+                        Text("Test watch vibrations", style = MaterialTheme.typography.titleSmall)
+                        VibrationPatterns.test.forEach { pattern ->
+                            TextButton(onClick = { onTestVibration(pattern.id) }) {
+                                Text(pattern.label)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Done") } },
+        )
     }
 }
 
