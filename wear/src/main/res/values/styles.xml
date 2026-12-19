@@ -2,4 +2,7 @@
     <style name="Theme.HourlyNotice" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/splash_screen</item>
     </style>
+    <style name="Theme.HourlyNotice.TimePicker" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/time_picker_purple</item>
+    </style>
 </resources>
